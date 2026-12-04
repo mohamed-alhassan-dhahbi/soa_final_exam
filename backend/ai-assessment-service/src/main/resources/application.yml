@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: ai-assessment-service
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none        # le schéma est géré par Flyway (db/migration)
+  flyway:
+    enabled: true
+
+server:
+  port: ${SERVER_PORT:8083}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+app:
+  security:
+    keycloak:
+      issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/clinic}
+      jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/clinic/protocol/openid-connect/certs}
+
+
+ai:
+  prompt-version: triage-v4
+  doctor-summary-language: fr
+  low-confidence-threshold: 0.5
+  clarification-enabled: true
+  max-concurrent-requests: 1     # une requête LLM à la fois (économie de mémoire)
+  queue-wait-seconds: 90
+  llm:
+    base-url: ${LLM_BASE_URL:}
+    api-key: ${LLM_API_KEY:}
+    model: ${AI_MODEL:medgemma:4b}
+    connect-timeout-seconds: 3
+    read-timeout-seconds: 120
+  # Codes de spécialités : DOIVENT être alignés avec doctor-directory-service (à vérifier avec le collègue)
+  allowed-specialties:
+    - general_medicine
+    - cardiology
+    - pulmonology
+    - neurology
+    - gastroenterology
+    - dermatology
+    - ent
+    - ophthalmology
+    - orthopedics
+    - gynecology
+    - pediatrics
+    - psychiatry
+    - urology
+    - endocrinology
+
+# Médecin le plus proche (appel serveur à serveur, annuaire public). Vide = fonction désactivée.
+# Exemple dans Docker Compose : DOCTOR_DIRECTORY_URL=http://doctor-directory-service:8082 (port à vérifier)
+directory:
+  base-url: ${DOCTOR_DIRECTORY_URL:}
+  timeout-seconds: 3
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true

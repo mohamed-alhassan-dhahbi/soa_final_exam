@@ -1,0 +1,457 @@
+
+name: clinic-copilot
+
+# Shared configuration for Spring Boot services only
+x-spring-common: &spring-common
+  restart: unless-stopped
+  environment:
+    DB_USER: ${POSTGRES_USER}
+    DB_PASSWORD: ${POSTGRES_PASSWORD}
+    JAVA_TOOL_OPTIONS: -Xmx256m
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+
+  # -------------------------
+  # DATABASES
+  # -------------------------
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: clinic_identity
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d clinic_identity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  chat-mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - chat_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # -------------------------
+  # MESSAGE BROKER
+  # -------------------------
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # -------------------------
+  # KEYCLOAK (identity provider)
+  # -------------------------
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.8
+    command: start-dev --import-realm
+    restart: unless-stopped
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8180
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+      CLINIC_ADMIN_PASSWORD: ${CLINIC_ADMIN_PASSWORD}
+      CLINIC_DEMO_PASSWORD: ${CLINIC_DEMO_PASSWORD:-${CLINIC_ADMIN_PASSWORD}}
+    ports:
+      - "8180:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+
+  # -------------------------
+  # SERVICE REGISTRY (Eureka)
+  # -------------------------
+
+  eureka-server:
+    build: ../backend/eureka-server
+    image: ${DOCKERHUB_USER:-clinic}/clinic-eureka-server:1.0
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_HOSTNAME: eureka-server
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8761 && echo -e \"GET /actuator/health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+
+  # -------------------------
+  # CONFIG-SERVER 
+  # -------------------------
+
+  config-server:
+    build: ../backend/config-server
+    ports:
+      - "8888:8888"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8888'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+
+  # -------------------------
+  # MONITORING (Prometheus / Tempo / Grafana)
+  # -------------------------
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9091:9090"
+
+  tempo:
+    image: grafana/tempo:latest
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./monitoring/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "3200:3200"
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+
+  # -------------------------
+  # API GATEWAY
+  # -------------------------
+
+  api-gateway:
+    build: ../backend/api-gateway
+    image: ${DOCKERHUB_USER:-clinic}/clinic-api-gateway:1.0
+    restart: unless-stopped
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka
+      IDENTITY_SERVICE_URL: http://identity-profile-service:8081
+      DOCTOR_DIRECTORY_URL: http://doctor-directory-service:8082
+      PATIENT_PROFILE_URL: http://patient-profile-service:8090
+      APPOINTMENT_SERVICE_URL: http://appointment-service:8084
+      REVIEWS_SERVICE_URL: http://reviews-feedback-service:8088
+      ADMIN_AUDIT_URL: http://admin-audit-service:8089
+      MEDICAL_RECORDS_URL: http://medical-records-service:8086
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      IDENTITY_URL: http://identity-profile-service:8081
+      PATIENT_URL: http://patient-profile-service:8090
+      REVIEWS_URL: http://reviews-feedback-service:8088
+      DOCTOR_URL: http://doctor-directory-service:8082
+      APPOINTMENT_URL: http://appointment-service:8084
+      CHAT_URL: http://chat-service:3000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8087
+      NOTIFICATION_URL: http://notification-service:8087
+      KEYCLOAK_URL: http://keycloak:8080
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+    ports:
+      - "8085:8080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
+  # -------------------------
+  # ANGULAR FRONTEND
+  # -------------------------
+
+  frontend:
+    build: ../frontend/web-angular
+    image: ${DOCKERHUB_USER:-clinic}/clinic-frontend:1.0
+    restart: unless-stopped
+    ports:
+      - "4200:80"
+    depends_on:
+      - api-gateway
+
+  # -------------------------
+  # SPRING BOOT SERVICES
+  # -------------------------
+
+  identity-profile-service:
+    <<: *spring-common
+    build: ../backend/identity-profile-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-identity-profile-service:1.0
+    ports:
+      - "8081:8081"
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_identity
+      PATIENT_SERVICE_URL: http://patient-profile-service:8090
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+      APP_INTERNAL_API_KEY: ${INTERNAL_API_KEY:-changeme-internal-key}
+      APP_SEED_ENABLED: "true"
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      JAVA_TOOL_OPTIONS: -Xmx256m
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  patient-profile-service:
+    <<: *spring-common
+    build: ../backend/patient-profile-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-patient-profile-service:1.0
+    ports:
+      - "18091:8090"
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_patients
+      SERVER_PORT: 8090
+      APP_SEED_ENABLED: "true"
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      JAVA_TOOL_OPTIONS: -Xmx256m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  doctor-directory-service:
+    <<: *spring-common
+    build: ../backend/doctor-directory-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-doctor-directory-service:1.0
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_doctors
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      DIPLOMAS_DIR: /app/data/diplomas
+      IDENTITY_SERVICE_URL: http://identity-profile-service:8081
+      APP_INTERNAL_API_KEY: ${INTERNAL_API_KEY:-changeme-internal-key}
+      APP_SEED_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    volumes:
+      - diplomas_data:/app/data/diplomas
+
+  appointment-service:
+    <<: *spring-common
+    build: ../backend/appointment-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-appointment-service:1.0
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_appointments
+      IDENTITY_PROFILE_URL: http://identity-profile-service:8081
+      DOCTOR_DIRECTORY_URL: http://doctor-directory-service:8082
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-guest}
+      APP_SEED_ENABLED: "true"
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ai-assessment-service:
+    <<: *spring-common
+    build: ../backend/ai-assessment-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-ai-assessment-service:1.0
+    environment:
+      DOCTOR_DIRECTORY_URL: http://doctor-directory-service:8082
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_ai
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  medical-records-service:
+    <<: *spring-common
+    build: ../backend/medical-records-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-medical-records-service:1.0
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_records
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      AUDIT_SERVICE_URL: http://admin-audit-service:8089
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-changeme-internal-key}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  notification-service:
+    <<: *spring-common
+    build: ../backend/notification-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-notification-service:1.0
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_notifications
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-guest}
+      APP_SEED_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  reviews-feedback-service:
+    <<: *spring-common
+    build: ../backend/reviews-feedback-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-reviews-feedback-service:1.0
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_reviews
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      APP_SEED_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  admin-audit-service:
+    <<: *spring-common
+    build: ../backend/admin-audit-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-admin-audit-service:1.0
+    environment:
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_URL: jdbc:postgresql://postgres:5432/clinic_admin
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      EUREKA_URL: http://eureka-server:8761/eureka
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      APP_INTERNAL_API_KEY: ${INTERNAL_API_KEY:-changeme-internal-key}
+      APP_SEED_ENABLED: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports:
+      - "8089:8089"
+
+
+  # -------------------------
+  # EXPRESS CHAT SERVICE
+  # -------------------------
+
+  chat-service:
+    build: ../backend/chat-service
+    image: ${DOCKERHUB_USER:-clinic}/clinic-chat-service:1.0
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MONGODB_URI: mongodb://chat-mongodb:27017/clinic_chat
+      KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/clinic/protocol/openid-connect/certs
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/clinic
+
+    depends_on:
+      chat-mongodb:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  chat_mongo_data:
+  diplomas_data:
+  keycloak_data:
+  tempo_data:
+  grafana_data:
