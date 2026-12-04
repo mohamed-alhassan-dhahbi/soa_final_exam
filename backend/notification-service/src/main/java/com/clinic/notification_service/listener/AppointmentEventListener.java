@@ -3,9 +3,7 @@ package com.clinic.notification_service.listener;
 import com.clinic.notification_service.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.amqp.support.AmqpHeaders;
-import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
@@ -22,13 +20,12 @@ public class AppointmentEventListener {
         this.notifications = notifications;
     }
 
-    @RabbitListener(queues = "${app.rabbit.queue}")
-    public void onEvent(Map<String, Object> event,
-                        @Header(AmqpHeaders.RECEIVED_ROUTING_KEY) String routingKey) {
-
-        String kind = detectKind(routingKey, text(event, "type", "eventType", "status"));
+    @KafkaListener(topics = "${app.kafka.topics.appointments}")
+    public void onEvent(Map<String, Object> event) {
+        String type = text(event, "type", "eventType", "status");
+        String kind = detectKind(type);
         if (kind == null) {
-            log.warn("Événement ignoré (routingKey={})", routingKey);
+            log.info("Événement ignoré (type={})", type);
             return;
         }
 
@@ -68,9 +65,8 @@ public class AppointmentEventListener {
         notifications.create(userId, type, title, message, referenceId);
     }
 
-    private static String detectKind(String routingKey, String type) {
-        String source = ((routingKey == null ? "" : routingKey) + " " + (type == null ? "" : type))
-                .toLowerCase(Locale.ROOT);
+    private static String detectKind(String type) {
+        String source = (type == null ? "" : type).toLowerCase(Locale.ROOT);
         if (source.contains("resched") || source.contains("moved")) return "RESCHEDULED";
         if (source.contains("cancel")) return "CANCELLED";
         if (source.contains("book") || source.contains("creat") || source.contains("confirm")) return "BOOKED";

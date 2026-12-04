@@ -13,7 +13,7 @@ Plateforme d'aide à l'orientation médicale : décrire ses symptômes, recevoir
 | Backend | Java 25 + Spring Boot (11 microservices) |
 | Gateway | Spring Cloud Gateway |
 | Base de données | PostgreSQL 16 (une base par service) |
-| Messagerie | RabbitMQ |
+| Messagerie | Apache Kafka |
 | Conteneurs | Docker + Docker Compose |
 
 ## Structure du projet
@@ -34,7 +34,7 @@ clinic-copilot/
 │   └── admin-audit-service/
 ├── frontend/web-angular/    Application web Angular
 ├── mobile/android-kotlin/   Application Android (Android Studio)
-├── infrastructure/          docker-compose.yml, scripts SQL, RabbitMQ, Ollama
+├── infrastructure/          docker-compose.yml, scripts SQL, Kafka, Ollama
 ├── docs/                    Architecture, API, base de données, décisions
 ├── scripts/                 dev-start.ps1 / dev-stop.ps1
 ├── .env.example             Modèle des variables d'environnement
@@ -92,7 +92,7 @@ Le premier build est long (10 à 20 minutes). Les suivants sont rapides grâce a
 
 > **PC avec peu de RAM (moins de 16 Go) ?** Lancez par groupes :
 > ```powershell
-> docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --build postgres rabbitmq identity-profile-service api-gateway frontend
+> docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --build postgres kafka identity-profile-service api-gateway frontend
 > ```
 > Puis ajoutez les autres services au fur et à mesure.
 
@@ -112,7 +112,7 @@ Tous les conteneurs doivent être `Up` (et `healthy` pour postgres).
 |---|---|---|
 | Frontend Angular | http://localhost:4200 | Application web |
 | API Gateway | http://localhost:8080 | Point d'entrée de l'API |
-| RabbitMQ (interface) | http://localhost:15672 | Identifiants du `.env` |
+| Kafka | `localhost:29092` | Topic `appointment.events` |
 | PostgreSQL | `localhost:5433` | Utilisateur et mot de passe du `.env` |
 
 Ports internes des microservices (accessibles seulement entre conteneurs) :
@@ -133,7 +133,7 @@ Ports internes des microservices (accessibles seulement entre conteneurs) :
 | admin-audit-service | 8089 | clinic_admin |
 | chat-service | 3000 | clinic_chat (MongoDB) |
 
-Chaque service possède **sa propre base**. Les services ne partagent jamais de tables : ils communiquent par API ou par événements RabbitMQ.
+Chaque service possède **sa propre base**. Les services ne partagent jamais de tables : ils communiquent par API ou par événements Kafka.
 
 ---
 
@@ -172,9 +172,9 @@ Scripts raccourcis :
 
 ### Un microservice Spring Boot
 
-1. Lancer uniquement PostgreSQL et RabbitMQ :
+1. Lancer uniquement PostgreSQL et Kafka :
    ```powershell
-   docker compose --env-file .env -f infrastructure/docker-compose.yml up -d postgres rabbitmq
+   docker compose --env-file .env -f infrastructure/docker-compose.yml up -d postgres kafka
    ```
 2. Lancer le service :
    ```powershell
@@ -273,7 +273,7 @@ Les dépôts gratuits sont publics : aucun secret ne doit se trouver dans une im
 ## 9. Sécurité
 
 - Changer **tous** les `change_me` dans `.env` avant tout déploiement.
-- Ne jamais exposer PostgreSQL, RabbitMQ ou Ollama sur Internet.
+- Ne jamais exposer PostgreSQL, Kafka ou Ollama sur Internet.
 - L'API Gateway ne remplace pas l'authentification : chaque service vérifie lui-même les droits.
 - Les logs ne doivent pas contenir de symptômes ni de données médicales.
 
@@ -284,7 +284,7 @@ Les dépôts gratuits sont publics : aucun secret ne doit se trouver dans une im
 | Élément | État |
 |---|---|
 | Structure du projet | fait |
-| Conteneurisation (10 services, frontend, PostgreSQL, RabbitMQ) | fait |
+| Conteneurisation (10 services, frontend, PostgreSQL, Kafka) | fait |
 | Authentification JWT (Identity) | à faire |
 | Routes de l'API Gateway | à faire |
 | Annuaire médecins, rendez-vous | à faire |
@@ -298,7 +298,7 @@ Les dépôts gratuits sont publics : aucun secret ne doit se trouver dans une im
 2. API Gateway : routes vers Identity.
 3. Frontend : page de connexion.
 4. Doctor Directory, puis Appointment.
-5. Ensuite : RabbitMQ, Chat, Notification, IA.
+5. Ensuite : Kafka, Chat, Notification, IA.
 
 ## Équipe
 

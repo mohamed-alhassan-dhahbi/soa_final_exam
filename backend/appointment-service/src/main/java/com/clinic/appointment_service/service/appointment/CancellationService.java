@@ -101,6 +101,8 @@ public class CancellationService {
         TransactionAfterCommit.execute(() ->
                 eventPublisher.publishCancelled(
                         saved.getId(),
+                        saved.getPatientId(),
+                        saved.getDoctorId(),
                         saved.getReason()
                 )
         );

@@ -3,7 +3,7 @@ package com.clinic.appointment_service.service.event;
 import com.clinic.appointment_service.service.availability.SlotGenerationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -20,7 +20,7 @@ public class DoctorEventConsumer {
      * Consomme l evenement doctor.validated emis par admin-audit-service (M6).
      * Permet d initialiser un emploi du temps par defaut pour le medecin valide.
      */
-    @RabbitListener(queues = "${app.rabbitmq.doctor-validated-queue}")
+    @KafkaListener(topics = "${app.kafka.topics.doctor-validated}")
     public void onDoctorValidated(Map<String, Object> event) {
         log.info("Received doctor.validated event: {}", event);
         UUID doctorId = UUID.fromString(event.get("doctorId").toString());

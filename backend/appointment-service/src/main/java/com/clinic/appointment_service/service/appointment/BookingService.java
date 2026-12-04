@@ -213,6 +213,7 @@ public class BookingService {
             TransactionAfterCommit.execute(() ->
                     eventPublisher.publishCompleted(
                             saved.getId(),
+                            saved.getPatientId(),
                             saved.getDoctorId()
                     )
             );

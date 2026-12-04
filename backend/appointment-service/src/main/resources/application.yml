@@ -21,11 +21,23 @@ spring:
     enabled: true
     locations: classpath:db
 
-  rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USER:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+        max.block.ms: 5000
+    consumer:
+      group-id: ${spring.application.name}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.value.default.type: java.util.LinkedHashMap
+        spring.json.use.type.headers: false
 
 # --- Feign client URLs ---
 services:
@@ -46,22 +58,12 @@ management:
     tracing:
       endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
 
-# --- RabbitMQ configuration ---
+# --- Kafka topics ---
 app:
-  rabbitmq:
-    exchange: appointment.exchange
-    routing-keys:
-      booked: appointment.booked
-      cancelled: appointment.cancelled
-      rescheduled: appointment.rescheduled
-      completed: appointment.completed
-    queues:
-      booked: appointment.booked.queue
-      cancelled: appointment.cancelled.queue
-      rescheduled: appointment.rescheduled.queue
-      completed: appointment.completed.queue
-    doctor-validated-queue: doctor.validated.queue
-
+  kafka:
+    topics:
+      appointments: appointment.events
+      doctor-validated: doctor.validated
 
 # --- Keycloak (validation des tokens) ---
   security:

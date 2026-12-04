@@ -167,6 +167,8 @@ public class RescheduleService {
         TransactionAfterCommit.execute(() ->
                 eventPublisher.publishRescheduled(
                         saved.getId(),
+                        saved.getPatientId(),
+                        saved.getDoctorId(),
                         oldStart.toString(),
                         saved.getStartTime().toString()
                 )
