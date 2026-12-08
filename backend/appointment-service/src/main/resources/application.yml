@@ -23,6 +23,14 @@ spring:
     enabled: true
     locations: classpath:db
 
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
     producer:
@@ -41,18 +49,30 @@ spring:
         spring.json.value.default.type: java.util.LinkedHashMap
         spring.json.use.type.headers: false
 
-# --- Feign client URLs ---
-services:
-  identity-profile:
-    url: ${IDENTITY_PROFILE_URL:http://localhost:8081}
-  doctor-directory:
-    url: ${DOCTOR_DIRECTORY_URL:http://localhost:8082}
+# --- Feign : délais d'attente (le service est trouvé via Eureka) ---
+# --- Circuit Breaker Resilience4j : appels vers doctor-directory-service ---
+resilience4j:
+  circuitbreaker:
+    instances:
+      doctorDirectory:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 6              # on observe les 6 derniers appels
+        minimum-number-of-calls: 3          # pas de décision avant 3 appels
+        failure-rate-threshold: 50          # ouvert si >= 50 % d'échecs
+        slow-call-duration-threshold: 2s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 15s    # puis passage en half-open
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        register-health-indicator: true
+        ignore-exceptions:
+          - feign.FeignException$NotFound   # médecin inconnu : erreur métier, pas une panne
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,prometheus
+        include: health,prometheus,circuitbreakers,circuitbreakerevents
   tracing:
     sampling:
       probability: 1.0

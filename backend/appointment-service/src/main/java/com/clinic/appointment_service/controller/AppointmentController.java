@@ -1,6 +1,7 @@
 
 package com.clinic.appointment_service.controller;
 
+import com.clinic.appointment_service.client.DoctorDirectoryGateway;
 import com.clinic.appointment_service.dto.appointment.AppointmentResponseDTO;
 import com.clinic.appointment_service.dto.appointment.BookAppointmentDTO;
 import com.clinic.appointment_service.dto.appointment.RescheduleDTO;
@@ -31,14 +32,23 @@ public class AppointmentController {
     private final BookingService bookingService;
     private final CancellationService cancellationService;
     private final RescheduleService rescheduleService;
+    private final DoctorDirectoryGateway doctorDirectory;
 
     public AppointmentController(
             BookingService bookingService,
             CancellationService cancellationService,
-            RescheduleService rescheduleService) {
+            RescheduleService rescheduleService,
+            DoctorDirectoryGateway doctorDirectory) {
         this.bookingService = bookingService;
         this.cancellationService = cancellationService;
         this.rescheduleService = rescheduleService;
+        this.doctorDirectory = doctorDirectory;
+    }
+
+    /** Démo : VERIFIED si l'annuaire répond, DEGRADED si le Circuit Breaker a basculé sur le fallback. */
+    @GetMapping("/doctor-check/{doctorId}")
+    public java.util.Map<String, Object> doctorCheck(@PathVariable UUID doctorId) {
+        return java.util.Map.of("doctorId", doctorId, "directory", doctorDirectory.verify(doctorId));
     }
 
     @PostMapping

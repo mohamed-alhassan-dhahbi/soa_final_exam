@@ -1,6 +1,7 @@
 
 package com.clinic.appointment_service.service.appointment;
 
+import com.clinic.appointment_service.client.DoctorDirectoryGateway;
 import com.clinic.appointment_service.dto.appointment.AppointmentResponseDTO;
 import com.clinic.appointment_service.dto.appointment.BookAppointmentDTO;
 import com.clinic.appointment_service.entity.Appointment;
@@ -23,14 +24,17 @@ public class BookingService {
     private final AppointmentRepository appointmentRepository;
     private final TimeSlotRepository timeSlotRepository;
     private final AppointmentEventPublisher eventPublisher;
+    private final DoctorDirectoryGateway doctorDirectory;
 
     public BookingService(
             AppointmentRepository appointmentRepository,
             TimeSlotRepository timeSlotRepository,
-            AppointmentEventPublisher eventPublisher) {
+            AppointmentEventPublisher eventPublisher,
+            DoctorDirectoryGateway doctorDirectory) {
         this.appointmentRepository = appointmentRepository;
         this.timeSlotRepository = timeSlotRepository;
         this.eventPublisher = eventPublisher;
+        this.doctorDirectory = doctorDirectory;
     }
 
     /**
@@ -50,6 +54,10 @@ public class BookingService {
         if (dto.timeSlotId() <= 0) {
             throw new IllegalArgumentException("timeSlotId must be positive");
         }
+
+        // Synchronous call to doctor-directory-service (Feign + Circuit Breaker).
+        // Done before locking the slot so that no DB lock is held during a remote call.
+        doctorDirectory.verify(dto.doctorId());
 
         // Lock the slot to prevent concurrent bookings.
         TimeSlot slot = timeSlotRepository.findByIdForUpdate(dto.timeSlotId())

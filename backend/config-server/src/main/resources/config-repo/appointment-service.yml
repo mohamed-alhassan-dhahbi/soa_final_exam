@@ -1,0 +1,10 @@
+# Propriétés propres à appointment-service
+# (écrase l'exposition par défaut pour montrer l'état du Circuit Breaker)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,circuitbreakers,circuitbreakerevents
+  health:
+    circuitbreakers:
+      enabled: true
