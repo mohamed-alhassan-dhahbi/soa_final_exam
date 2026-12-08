@@ -178,6 +178,7 @@ services:
     image: ${DOCKERHUB_USER:-clinic}/clinic-api-gateway:1.0
     restart: unless-stopped
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
       IDENTITY_SERVICE_URL: http://identity-profile-service:8081
       DOCTOR_DIRECTORY_URL: http://doctor-directory-service:8082
@@ -200,6 +201,8 @@ services:
     ports:
       - "8085:8080"
     depends_on:
+      config-server:
+        condition: service_healthy
       eureka-server:
         condition: service_healthy
 
@@ -228,6 +231,7 @@ services:
     ports:
       - "8081:8081"
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_identity
@@ -242,6 +246,8 @@ services:
       OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
       JAVA_TOOL_OPTIONS: -Xmx256m
     depends_on:
+      config-server:
+        condition: service_healthy
       eureka-server:
         condition: service_healthy
       postgres:
@@ -256,6 +262,7 @@ services:
     ports:
       - "18091:8090"
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_patients
@@ -267,6 +274,8 @@ services:
       OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
       JAVA_TOOL_OPTIONS: -Xmx256m
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -277,6 +286,7 @@ services:
     build: ../backend/doctor-directory-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-doctor-directory-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_doctors
@@ -290,6 +300,8 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka
       OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -302,6 +314,7 @@ services:
     build: ../backend/appointment-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-appointment-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_appointments
@@ -315,6 +328,8 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka
       OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -327,6 +342,7 @@ services:
     build: ../backend/ai-assessment-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-ai-assessment-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DOCTOR_DIRECTORY_URL: http://doctor-directory-service:8082
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
@@ -339,6 +355,8 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -349,6 +367,7 @@ services:
     build: ../backend/medical-records-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-medical-records-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_records
@@ -360,6 +379,8 @@ services:
       AUDIT_SERVICE_URL: http://admin-audit-service:8089
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-changeme-internal-key}
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -370,6 +391,7 @@ services:
     build: ../backend/notification-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-notification-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_notifications
@@ -381,6 +403,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       APP_SEED_ENABLED: "true"
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -393,6 +417,7 @@ services:
     build: ../backend/reviews-feedback-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-reviews-feedback-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_reviews
@@ -403,6 +428,8 @@ services:
       OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
       APP_SEED_ENABLED: "true"
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:
@@ -413,6 +440,7 @@ services:
     build: ../backend/admin-audit-service
     image: ${DOCKERHUB_USER:-clinic}/clinic-admin-audit-service:1.0
     environment:
+      CONFIG_SERVER_URL: http://config-server:8888
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       DB_URL: jdbc:postgresql://postgres:5432/clinic_admin
@@ -424,6 +452,8 @@ services:
       APP_INTERNAL_API_KEY: ${INTERNAL_API_KEY:-changeme-internal-key}
       APP_SEED_ENABLED: "true"
     depends_on:
+      config-server:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka-server:

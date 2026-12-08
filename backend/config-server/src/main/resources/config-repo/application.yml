@@ -1,3 +1,4 @@
+# Configuration partagée par tous les microservices (servie par le config-server)
 management:
   endpoints:
     web:
@@ -6,3 +7,12 @@ management:
   tracing:
     sampling:
       probability: 1.0
+
+logging:
+  level:
+    root: INFO
+
+clinic:
+  config:
+    source: config-server
+    message: "Configuration centralisée chargée depuis le config-server"

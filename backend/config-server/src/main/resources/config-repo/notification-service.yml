@@ -1,0 +1,4 @@
+# Propriétés propres à notification-service
+logging:
+  level:
+    com.clinic.notification_service: DEBUG
