@@ -1,0 +1,555 @@
+{
+  "info": {
+    "name": "Identity & profile service",
+    "_postman_id": "2dc0a096-27a3-5cb4-893e-d2ed4d664abc",
+    "description": "Registration (creates the user in Keycloak) and admin user management. Through the gateway.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Registration",
+      "item": [
+        {
+          "name": "Register a new patient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Postman\",\n  \"lastName\": \"Tester\",\n  \"email\": \"{{newUserEmail}}\",\n  \"password\": \"Postman#12345\",\n  \"dateOfBirth\": \"1995-04-12\",\n  \"role\": \"PATIENT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('newUserEmail', 'postman.' + Date.now() + '@test.clinic');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the created user', () => pm.expect(JSON.stringify(body)).to.include(pm.environment.get('newUserEmail')));",
+                  "pm.environment.set('newUserId', body.id || body.userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register with the same email -> conflict",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Postman\",\n  \"lastName\": \"Tester\",\n  \"email\": \"{{user_patient}}\",\n  \"password\": \"Postman#12345\",\n  \"dateOfBirth\": \"1995-04-12\",\n  \"role\": \"PATIENT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.expect([409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register with invalid data -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"\",\n  \"lastName\": \"X\",\n  \"email\": \"not-an-email\",\n  \"password\": \"short\",\n  \"dateOfBirth\": \"2999-01-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "User administration (ADMIN)",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'admin';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List users as patient -> 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List users without token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deactivate the user created above",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{newUserId}}/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{newUserId}}",
+                "deactivate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'admin';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 204', () => pm.expect([200, 204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate the user created above",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{newUserId}}/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{newUserId}}",
+                "activate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'admin';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 204', () => pm.expect([200, 204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete the user created above",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{newUserId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{newUserId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'admin';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 204', () => pm.expect([200, 204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

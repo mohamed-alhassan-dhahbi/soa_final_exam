@@ -1,0 +1,170 @@
+{
+  "info": {
+    "name": "Eureka registry",
+    "_postman_id": "dedb3a71-29bf-5076-87ce-f261f63852f0",
+    "description": "Service discovery on {{eurekaUrl}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Registered applications",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{eurekaUrl}}/eureka/apps",
+          "host": [
+            "{{eurekaUrl}}"
+          ],
+          "path": [
+            "eureka",
+            "apps"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "const apps = (body.applications.application || []).map(a => a.name);",
+              "console.log('Registered:', apps.join(', '));",
+              "['API-GATEWAY','IDENTITY-PROFILE-SERVICE','PATIENT-PROFILE-SERVICE','DOCTOR-DIRECTORY-SERVICE','APPOINTMENT-SERVICE','MEDICAL-RECORDS-SERVICE','NOTIFICATION-SERVICE','REVIEWS-FEEDBACK-SERVICE','AI-ASSESSMENT-SERVICE','ADMIN-AUDIT-SERVICE'].forEach(n =>",
+              "  pm.test(n + ' is registered', () => pm.expect(apps).to.include(n)));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "One application: APPOINTMENT-SERVICE",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{eurekaUrl}}/eureka/apps/APPOINTMENT-SERVICE",
+          "host": [
+            "{{eurekaUrl}}"
+          ],
+          "path": [
+            "eureka",
+            "apps",
+            "APPOINTMENT-SERVICE"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "pm.test('Instance is UP', () => pm.expect([].concat(body.application.instance)[0].status).to.eql('UP'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "One application: DOCTOR-DIRECTORY-SERVICE",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{eurekaUrl}}/eureka/apps/DOCTOR-DIRECTORY-SERVICE",
+          "host": [
+            "{{eurekaUrl}}"
+          ],
+          "path": [
+            "eureka",
+            "apps",
+            "DOCTOR-DIRECTORY-SERVICE"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "pm.test('Instance is UP', () => pm.expect([].concat(body.application.instance)[0].status).to.eql('UP'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unknown application returns 404",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{eurekaUrl}}/eureka/apps/DOES-NOT-EXIST",
+          "host": [
+            "{{eurekaUrl}}"
+          ],
+          "path": [
+            "eureka",
+            "apps",
+            "DOES-NOT-EXIST"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 404', () => pm.expect([404]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

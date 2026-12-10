@@ -1,0 +1,193 @@
+{
+  "info": {
+    "name": "Config server",
+    "_postman_id": "10d00427-06a0-594c-a887-33e14001f525",
+    "description": "Centralised configuration on {{configUrl}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Config for application",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{configUrl}}/application/default",
+          "host": [
+            "{{configUrl}}"
+          ],
+          "path": [
+            "application",
+            "default"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "pm.test('Application name is application', () => pm.expect(body.name).to.eql('application'));",
+              "const sources = body.propertySources.map(s => s.name).join(' | ');",
+              "pm.test('Served from the config repo', () => pm.expect(sources).to.include('config-repo'));",
+              "const props = Object.assign({}, ...body.propertySources.map(s => s.source).reverse());",
+              "pm.test('Shared property clinic.config.message is delivered', () => pm.expect(props['clinic.config.message']).to.be.a('string'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Config for notification-service",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{configUrl}}/notification-service/default",
+          "host": [
+            "{{configUrl}}"
+          ],
+          "path": [
+            "notification-service",
+            "default"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "pm.test('Application name is notification-service', () => pm.expect(body.name).to.eql('notification-service'));",
+              "const sources = body.propertySources.map(s => s.name).join(' | ');",
+              "pm.test('Served from the config repo', () => pm.expect(sources).to.include('config-repo'));",
+              "const props = Object.assign({}, ...body.propertySources.map(s => s.source).reverse());",
+              "pm.test('Shared property clinic.config.message is delivered', () => pm.expect(props['clinic.config.message']).to.be.a('string'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Config for appointment-service",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{configUrl}}/appointment-service/default",
+          "host": [
+            "{{configUrl}}"
+          ],
+          "path": [
+            "appointment-service",
+            "default"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "pm.test('Application name is appointment-service', () => pm.expect(body.name).to.eql('appointment-service'));",
+              "const sources = body.propertySources.map(s => s.name).join(' | ');",
+              "pm.test('Served from the config repo', () => pm.expect(sources).to.include('config-repo'));",
+              "const props = Object.assign({}, ...body.propertySources.map(s => s.source).reverse());",
+              "pm.test('Shared property clinic.config.message is delivered', () => pm.expect(props['clinic.config.message']).to.be.a('string'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gateway-specific config",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{configUrl}}/api-gateway/default",
+          "host": [
+            "{{configUrl}}"
+          ],
+          "path": [
+            "api-gateway",
+            "default"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "const props = Object.assign({}, ...body.propertySources.map(s => s.source).reverse());",
+              "pm.test('Gateway exposes the gateway actuator endpoint', () => pm.expect(props['management.endpoints.web.exposure.include']).to.include('gateway'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Config server health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{configUrl}}/actuator/health",
+          "host": [
+            "{{configUrl}}"
+          ],
+          "path": [
+            "actuator",
+            "health"
+          ]
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const body = pm.response.json();",
+              "pm.test('UP', () => pm.expect(body.status).to.eql('UP'));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

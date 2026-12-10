@@ -1,0 +1,1522 @@
+{
+  "info": {
+    "name": "Medical records service",
+    "_postman_id": "68879ff0-ecc3-58ae-90ab-8a6125c17854",
+    "description": "Consultations, clinical notes, medication plans and adherence. DOCTOR writes, PATIENT logs adherence. Audit calls go to admin-audit-service.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Consultations",
+      "item": [
+        {
+          "name": "Create consultation (DOCTOR)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patientId}}\",\n  \"consultedAt\": \"{{nowIso}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}",
+                  "const day = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d; };",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "const dows = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];",
+                  "pm.environment.set('slotDate', iso(day(3)));",
+                  "pm.environment.set('slotDow', dows[day(3).getUTCDay()]);",
+                  "pm.environment.set('slotDate2', iso(day(4)));",
+                  "pm.environment.set('slotDow2', dows[day(4).getUTCDay()]);",
+                  "pm.environment.set('exceptionStart', iso(day(60)));",
+                  "pm.environment.set('exceptionEnd', iso(day(61)));",
+                  "pm.environment.set('rangeFrom', iso(day(-30)) + 'T00:00:00');",
+                  "pm.environment.set('rangeTo', iso(day(90)) + 'T23:59:59');",
+                  "pm.environment.set('nowIso', new Date().toISOString());",
+                  "pm.environment.set('today', iso(day(0)));",
+                  "pm.environment.set('inTenDays', iso(day(10)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('consultationId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create consultation as patient -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patientId}}\",\n  \"consultedAt\": \"{{nowIso}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}",
+                  "const day = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d; };",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "const dows = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];",
+                  "pm.environment.set('slotDate', iso(day(3)));",
+                  "pm.environment.set('slotDow', dows[day(3).getUTCDay()]);",
+                  "pm.environment.set('slotDate2', iso(day(4)));",
+                  "pm.environment.set('slotDow2', dows[day(4).getUTCDay()]);",
+                  "pm.environment.set('exceptionStart', iso(day(60)));",
+                  "pm.environment.set('exceptionEnd', iso(day(61)));",
+                  "pm.environment.set('rangeFrom', iso(day(-30)) + 'T00:00:00');",
+                  "pm.environment.set('rangeTo', iso(day(90)) + 'T23:59:59');",
+                  "pm.environment.set('nowIso', new Date().toISOString());",
+                  "pm.environment.set('today', iso(day(0)));",
+                  "pm.environment.set('inTenDays', iso(day(10)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create consultation with invalid body -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get consultation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations/{{consultationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations",
+                "{{consultationId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultations of the patient",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/{{patientId}}/consultations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                "{{patientId}}",
+                "consultations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('Contains the consultation', () => pm.expect(JSON.stringify(body)).to.include(pm.environment.get('consultationId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add clinical note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations/{{consultationId}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations",
+                "{{consultationId}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Tension normale. Prescrire un suivi dans 3 mois.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.expect([201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notes of the consultation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations/{{consultationId}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations",
+                "{{consultationId}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has the note', () => pm.expect(body.length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add note as patient -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations/{{consultationId}}/notes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations",
+                "{{consultationId}}",
+                "notes"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Without token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/consultations/{{consultationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "consultations",
+                "{{consultationId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Medication plans",
+      "item": [
+        {
+          "name": "Create plan (DOCTOR)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patientId}}\",\n  \"consultationId\": \"{{consultationId}}\",\n  \"title\": \"Traitement hypertension\",\n  \"startDate\": \"{{today}}\",\n  \"endDate\": \"{{inTenDays}}\",\n  \"items\": [\n    {\n      \"name\": \"Amlodipine\",\n      \"dosage\": \"5 mg\",\n      \"scheduleTimes\": \"08:00,20:00\",\n      \"instructions\": \"Pendant les repas\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}",
+                  "const day = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d; };",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "const dows = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];",
+                  "pm.environment.set('slotDate', iso(day(3)));",
+                  "pm.environment.set('slotDow', dows[day(3).getUTCDay()]);",
+                  "pm.environment.set('slotDate2', iso(day(4)));",
+                  "pm.environment.set('slotDow2', dows[day(4).getUTCDay()]);",
+                  "pm.environment.set('exceptionStart', iso(day(60)));",
+                  "pm.environment.set('exceptionEnd', iso(day(61)));",
+                  "pm.environment.set('rangeFrom', iso(day(-30)) + 'T00:00:00');",
+                  "pm.environment.set('rangeTo', iso(day(90)) + 'T23:59:59');",
+                  "pm.environment.set('nowIso', new Date().toISOString());",
+                  "pm.environment.set('today', iso(day(0)));",
+                  "pm.environment.set('inTenDays', iso(day(10)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('planId', body.id);",
+                  "const items = body.items || [];",
+                  "pm.test('Plan has an item', () => pm.expect(items.length).to.be.above(0));",
+                  "if (items.length) pm.environment.set('itemId', items[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create plan with bad time format -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"patientId\": \"{{patientId}}\",\n  \"title\": \"Bad\",\n  \"startDate\": \"{{today}}\",\n  \"items\": [\n    {\n      \"name\": \"X\",\n      \"scheduleTimes\": \"8h\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}",
+                  "const day = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d; };",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "const dows = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];",
+                  "pm.environment.set('slotDate', iso(day(3)));",
+                  "pm.environment.set('slotDow', dows[day(3).getUTCDay()]);",
+                  "pm.environment.set('slotDate2', iso(day(4)));",
+                  "pm.environment.set('slotDow2', dows[day(4).getUTCDay()]);",
+                  "pm.environment.set('exceptionStart', iso(day(60)));",
+                  "pm.environment.set('exceptionEnd', iso(day(61)));",
+                  "pm.environment.set('rangeFrom', iso(day(-30)) + 'T00:00:00');",
+                  "pm.environment.set('rangeTo', iso(day(90)) + 'T23:59:59');",
+                  "pm.environment.set('nowIso', new Date().toISOString());",
+                  "pm.environment.set('today', iso(day(0)));",
+                  "pm.environment.set('inTenDays', iso(day(10)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get plan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-plans/{{planId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-plans",
+                "{{planId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Plans of the patient",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/patients/{{patientId}}/medication-plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "patients",
+                "{{patientId}}",
+                "medication-plans"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark plan COMPLETED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-plans/{{planId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-plans",
+                "{{planId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"COMPLETED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set plan back to ACTIVE",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-plans/{{planId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-plans",
+                "{{planId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Adherence (PATIENT)",
+      "item": [
+        {
+          "name": "Log a taken dose",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-items/{{itemId}}/adherence",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-items",
+                "{{itemId}}",
+                "adherence"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduledAt\": \"{{nowIso}}\",\n  \"status\": \"TAKEN\",\n  \"takenAt\": \"{{nowIso}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}",
+                  "const day = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d; };",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "const dows = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];",
+                  "pm.environment.set('slotDate', iso(day(3)));",
+                  "pm.environment.set('slotDow', dows[day(3).getUTCDay()]);",
+                  "pm.environment.set('slotDate2', iso(day(4)));",
+                  "pm.environment.set('slotDow2', dows[day(4).getUTCDay()]);",
+                  "pm.environment.set('exceptionStart', iso(day(60)));",
+                  "pm.environment.set('exceptionEnd', iso(day(61)));",
+                  "pm.environment.set('rangeFrom', iso(day(-30)) + 'T00:00:00');",
+                  "pm.environment.set('rangeTo', iso(day(90)) + 'T23:59:59');",
+                  "pm.environment.set('nowIso', new Date().toISOString());",
+                  "pm.environment.set('today', iso(day(0)));",
+                  "pm.environment.set('inTenDays', iso(day(10)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 or 200', () => pm.expect([201, 200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log as doctor -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-items/{{itemId}}/adherence",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-items",
+                "{{itemId}}",
+                "adherence"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_doctor}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduledAt\": \"{{nowIso}}\",\n  \"status\": \"TAKEN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'doctor';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}",
+                  "const day = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d; };",
+                  "const iso = (d) => d.toISOString().slice(0, 10);",
+                  "const dows = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];",
+                  "pm.environment.set('slotDate', iso(day(3)));",
+                  "pm.environment.set('slotDow', dows[day(3).getUTCDay()]);",
+                  "pm.environment.set('slotDate2', iso(day(4)));",
+                  "pm.environment.set('slotDow2', dows[day(4).getUTCDay()]);",
+                  "pm.environment.set('exceptionStart', iso(day(60)));",
+                  "pm.environment.set('exceptionEnd', iso(day(61)));",
+                  "pm.environment.set('rangeFrom', iso(day(-30)) + 'T00:00:00');",
+                  "pm.environment.set('rangeTo', iso(day(90)) + 'T23:59:59');",
+                  "pm.environment.set('nowIso', new Date().toISOString());",
+                  "pm.environment.set('today', iso(day(0)));",
+                  "pm.environment.set('inTenDays', iso(day(10)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Adherence history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/medication-items/{{itemId}}/adherence",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "medication-items",
+                "{{itemId}}",
+                "adherence"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_patient}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const role = 'patient';",
+                  "const key = 'token_' + role;",
+                  "const exp = Number(pm.environment.get(key + '_exp') || 0);",
+                  "if (!pm.environment.get(key) || Date.now() > exp) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.environment.get('keycloakUrl') + '/realms/clinic/protocol/openid-connect/token',",
+                  "    method: 'POST',",
+                  "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+                  "    body: { mode: 'urlencoded', urlencoded: [",
+                  "      { key: 'grant_type', value: 'password' },",
+                  "      { key: 'client_id', value: 'clinic-web' },",
+                  "      { key: 'username', value: pm.environment.get('user_' + role) },",
+                  "      { key: 'password', value: pm.environment.get('pass_' + role) } ] }",
+                  "  }, (err, res) => {",
+                  "    if (err || res.code !== 200) {",
+                  "      throw new Error('Keycloak login failed for role ' + role + ' (HTTP ' + (res && res.code) + '). Check user_' + role + ' / pass_' + role + ' in the environment.');",
+                  "    }",
+                  "    const j = res.json();",
+                  "    pm.environment.set(key, j.access_token);",
+                  "    pm.environment.set(key + '_exp', Date.now() + (j.expires_in - 20) * 1000);",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has an entry', () => pm.expect(body.length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
