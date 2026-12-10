@@ -849,8 +849,8 @@
     {
       "id": 14,
       "type": "timeseries",
-      "title": "Kafka: events published / consumed",
-      "description": "Appointment events on topic appointment.events",
+      "title": "Kafka: events published / consumed (last 5 min)",
+      "description": "Appointment events on topic appointment.events: sent by appointment-service, processed by notification-service",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -867,7 +867,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(spring_kafka_template_seconds_count[5m]))",
+          "expr": "sum(increase(kafka_producer_record_send_total{application=\"appointment-service\"}[5m])) or vector(0)",
           "legendFormat": "published (appointment-service)",
           "refId": "A"
         },
@@ -876,14 +876,14 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(spring_kafka_listener_seconds_count[5m]))",
+          "expr": "sum(increase(spring_kafka_listener_seconds_count{application=\"notification-service\"}[5m])) or vector(0)",
           "legendFormat": "consumed (notification-service)",
           "refId": "B"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 12,
