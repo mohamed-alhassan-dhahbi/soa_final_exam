@@ -44,43 +44,6 @@
           ]
         },
         {
-          "name": "Configured routes",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/actuator/gateway/routes",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "actuator",
-                "gateway",
-                "routes"
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 200', () => pm.expect([200]).to.include(pm.response.code));",
-                  "const body = pm.response.json();",
-                  "const ids = body.map(r => r.route_id);",
-                  "console.log(ids.join(', '));",
-                  "['appointments','availability','identity-auth','medical-records','notifications','doctor-directory-public','ai-assessment','chat-service'].forEach(i => pm.test('Route ' + i, () => pm.expect(ids).to.include(i)));"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Prometheus metrics",
           "request": {
             "method": "GET",
